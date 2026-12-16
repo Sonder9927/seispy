@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import pandas as pd
 import pytest
 from obspy import UTCDateTime
 from obspy.core.inventory import Channel, Inventory, Network, Site, Station
@@ -207,3 +208,26 @@ def test_earthquake_events_are_returned_as_dataframe(tmp_path):
     assert len(frame) == 1
     assert frame.loc[0, "depth"] == 3
     assert (tmp_path / "catalog.csv").exists()
+
+
+def test_filter_earthquake_events_defaults_to_one_hour_isolation():
+    events = pd.DataFrame({"time": [
+        "2020-01-01T00:00:00Z",
+        "2020-01-01T00:59:59Z",
+        "2020-01-01T01:59:59Z",
+    ]})
+
+    result = catalog.filter_earthquake_events(events)
+
+    assert result["time"].tolist() == ["2020-01-01T01:59:59Z"]
+
+
+def test_filter_earthquake_events_rejects_none():
+    with pytest.raises(TypeError, match="min_interval"):
+        catalog.filter_earthquake_events(pd.DataFrame(), min_interval=None)
+
+
+@pytest.mark.parametrize("interval", [0, -1, float("nan"), float("inf"), -float("inf")])
+def test_filter_earthquake_events_rejects_invalid_interval(interval):
+    with pytest.raises(ValueError, match="min_interval"):
+        catalog.filter_earthquake_events(pd.DataFrame(), min_interval=interval)

@@ -11,7 +11,15 @@ services.
 
 ### Download earthquake events
 
+For a filtered CSV, omit `output_csv` when downloading and pass the returned
+data frame to [`filter_earthquake_events`](#filter-earthquake-events).
+See the [catalog example](../recipes/download-events.md).
+
 ::: seispy.download.catalog.download_earthquake_events
+
+### Filter earthquake events
+
+::: seispy.download.catalog.filter_earthquake_events
 
 ### Download waveforms
 

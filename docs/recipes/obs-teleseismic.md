@@ -69,11 +69,11 @@ MAX_WORKERS = 4
 
 
 def main():
-    CATALOG.parent.mkdir(parents=True, exist_ok=True)
-    download.download_earthquake_events(
-        "2024-07-20", "2024-07-21", CATALOG,
+    raw_events = download.download_earthquake_events(
+        "2024-07-20", "2024-07-21",
         client="USGS", minmagnitude=5.5,
     )
+    download.filter_earthquake_events(raw_events, output_csv=CATALOG)
     cut = event.cut_event_waveforms(
         SOURCE, CATALOG,
         pattern="*BH[ZNE]*.sac",

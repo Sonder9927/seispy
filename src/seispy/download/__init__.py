@@ -3,6 +3,7 @@
 from importlib import import_module
 
 _EXPORTS = {
+    "filter_earthquake_events": ("seispy.download.catalog", "filter_earthquake_events"),
     "download_earthquake_events": (
         "seispy.download.catalog",
         "download_earthquake_events",

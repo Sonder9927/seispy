@@ -48,11 +48,11 @@ MAX_WORKERS = 4
 
 def main():
     catalog = Path("data/catalog/teleseismic.csv")
-    catalog.parent.mkdir(parents=True, exist_ok=True)
-    download.download_earthquake_events(
-        "2024-01-01", "2024-02-01", catalog,
+    raw_events = download.download_earthquake_events(
+        "2024-01-01", "2024-02-01",
         client="USGS", minmagnitude=5.5,
     )
+    download.filter_earthquake_events(raw_events, output_csv=catalog)
 
     source = "data/archive_100hz"
     if DECIMATE_FIRST:
