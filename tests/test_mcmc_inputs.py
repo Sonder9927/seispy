@@ -11,24 +11,23 @@ import sys
 import numpy as np
 import pandas as pd
 import pytest
+import xarray as xr
 
-xr = pytest.importorskip("xarray")
-
-from seispy.mcmc.config import load_config  # noqa: E402
-from seispy.mcmc.dispersion import (  # noqa: E402
+from seispy.mcmc.config import load_config
+from seispy.mcmc.dispersion import (
     DispersionCurve,
     build_dispersion_grid,
     read_dispersion_data,
 )
-from seispy.mcmc.gridding import TargetGrid  # noqa: E402
-from seispy.mcmc.spatial import (  # noqa: E402
+from seispy.mcmc.gridding import TargetGrid
+from seispy.mcmc.spatial import (
     ScalarFieldSpec,
     build_target_fields,
     interpolate_regular_grid,
     normalize_scalar_values,
     read_spatial_scalar,
 )
-from seispy.mcmc.velocity import (  # noqa: E402
+from seispy.mcmc.velocity import (
     VsModelLibrary,
     VsProfile,
     velocity_at_depths,

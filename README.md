@@ -43,12 +43,13 @@ cd seispy
 uv sync
 ```
 
-The base install covers acquisition and standard waveform processing. Install
-only the optional workflows you need:
+The base install covers acquisition, waveform processing, and MCMC preparation
+and collection, including the `xarray`, `netcdf4`, and `pyarrow` dependencies
+used by MCMC inputs and Parquet results. Install optional extras only for
+plotting and the PyGMT-based scripts:
 
 ```bash
-uv sync --extra plot       # waveform-coverage plots
-uv sync --extra mcmc       # MCMC preparation and result collection
+uv sync --extra plot       # waveform-coverage and MCMC plots
 uv sync --all-extras       # every optional workflow
 ```
 
@@ -90,11 +91,10 @@ functions, retaining BHH only in the original archive.
 
 ## Development
 
-Install development and documentation dependencies. The `mcmc` extra is needed
-to run the full test suite, including the Parquet input cases:
+Install development and documentation dependencies:
 
 ```bash
-uv sync --group dev --group docs --extra mcmc
+uv sync --group dev --group docs
 ```
 
 Run the checks and build the documentation:

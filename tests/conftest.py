@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import itertools
 import json
 import sys
@@ -97,14 +96,6 @@ def write_mcmc_config(tmp_path):
         return path
 
     return write
-
-
-@pytest.fixture
-def requires_pyarrow():
-    """Skip the test when the optional Parquet engine is not installed."""
-
-    if importlib.util.find_spec("pyarrow") is None:
-        pytest.skip("pyarrow is not installed")
 
 
 @pytest.fixture

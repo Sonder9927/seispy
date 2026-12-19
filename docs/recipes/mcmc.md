@@ -94,7 +94,7 @@ print("Grids with NaN LAB estimates:")
 print(interfaces.loc[interfaces["lab"].isna(), ["x", "y"]].to_string(index=False))
 ```
 
-Install the `mcmc` extra for the Parquet dependency. The collector writes exactly
+Parquet support is included in the base install. The collector writes exactly
 two numerical products by default:
 
 | Product | Columns |

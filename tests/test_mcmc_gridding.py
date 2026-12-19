@@ -1,10 +1,9 @@
 import numpy as np
 import pandas as pd
 import pytest
+import xarray as xr
 
-xr = pytest.importorskip("xarray")
-
-from seispy.mcmc.gridding import (  # noqa: E402
+from seispy.mcmc.gridding import (
     TargetGrid,
     align_to_grid,
     long_to_grid,
