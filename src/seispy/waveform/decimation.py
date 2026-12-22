@@ -11,6 +11,11 @@ from typing import Callable, Sequence
 
 import obspy
 import numpy as np
+from seispy._file_operations import (
+    destination_state,
+    inspect_source_file,
+    same_file_identity,
+)
 from seispy._pool import process_batches, validate_files_per_pool
 from seispy.workflow import (
     BatchRun,
@@ -58,6 +63,9 @@ class DecimationSummary(BatchSummary):
         failed: Number of files that failed processing.
         issue_samples: Bounded sample of decimation failures.
         output_dir: Separate root containing decimated waveform files.
+        regular_input_files: Number of ordinary input files (after matching).
+        symlink_input_files: Number of file-level symlink inputs used.
+        broken_symlinks: Number of those symlinks that could not be resolved.
         duration_seconds: Total elapsed wall-clock time.
         report_path: JSON report path when a report was generated.
 
@@ -73,6 +81,9 @@ class DecimationSummary(BatchSummary):
     failed: int
     issue_samples: tuple[DecimationIssue, ...]
     output_dir: Path
+    regular_input_files: int
+    symlink_input_files: int
+    broken_symlinks: int
 
     @property
     def has_issues(self) -> bool:
@@ -102,7 +113,18 @@ def decimate_waveforms(
     installation; the SAC adapter invokes ``DECIMATE``.
     Files keep their relative names under a separate output tree. By default,
     that tree is the sibling directory ``<src_dir>_decimated``. Source files
-    are never modified or removed.
+    are never modified or removed. File-level symbolic links, including chains
+    that resolve outside ``src_dir``, are read transparently using their
+    logical path and name. Directory symlinks inside the input tree are not
+    traversed. Every decimated result is a new ordinary file; outputs are never
+    symlinks. Existing output symlinks are replaced as links, and symlink
+    ancestors that would escape ``output_dir`` are rejected per file.
+
+    This computational stage reads after
+    :func:`seispy.event.select_event_waveforms` or the linked dataset from
+    :func:`seispy.archive.consolidate_directories`; its actual output can be
+    passed to :func:`seispy.event.trim_event_waveforms`. There is no symlink
+    output mode.
 
     Args:
         output_format: None preserves each input format; otherwise "sac" or
@@ -169,18 +191,19 @@ def decimate_waveforms(
     output_path = _resolve_output_dir(src_path, output_dir)
     worker_sample_limit = min(max_error_samples, 1)
 
-    targets = _input_files(src_path, pattern)
-    if output_format is not None:
-        destinations = [
-            target.relative_to(src_path).with_suffix("." + output_format)
-            for target in targets
-        ]
-        if len(set(destinations)) != len(destinations):
-            raise ValueError(
-                "output_format maps multiple inputs to the same output path"
-            )
+    targets, regular_input_files, symlink_input_files, broken_symlinks = (
+        _scan_input_files(src_path, pattern)
+    )
+    destinations = [
+        _destination_for(target, src_path, output_path, output_format)
+        for target in targets
+    ]
+    if len(set(destinations)) != len(destinations):
+        raise ValueError("output_format maps multiple inputs to the same output path")
     if backend == "sac":
         for target in targets:
+            if target.is_symlink() and not target.exists():
+                continue
             headers = obspy.read(target, headonly=True)
             if any(getattr(trace.stats, "_format", None) != "SAC" for trace in headers):
                 raise ValueError("the SAC backend only supports SAC input")
@@ -199,6 +222,9 @@ def decimate_waveforms(
             failed=0,
             issue_samples=(),
             output_dir=output_path,
+            regular_input_files=regular_input_files,
+            symlink_input_files=symlink_input_files,
+            broken_symlinks=broken_symlinks,
         )
         run.info(
             "run_id=%s backend=%s src_dir=%s output_dir=%s "
@@ -234,6 +260,9 @@ def decimate_waveforms(
                 issue_samples=compact.issue_samples,
                 output_dir=output_path,
                 duration_seconds=0,
+                regular_input_files=regular_input_files,
+                symlink_input_files=symlink_input_files,
+                broken_symlinks=broken_symlinks,
             )
         )
         for error in summary.issue_samples:
@@ -336,12 +365,41 @@ def _resolve_output_dir(src_path, output_dir):
     return destination
 
 
-def _destination_for(target, src_root, output_dir):
-    return output_dir / target.relative_to(src_root)
+def _destination_for(target, src_root, output_dir, output_format=None):
+    destination = output_dir / target.relative_to(src_root)
+    if output_format is not None:
+        destination = destination.with_suffix("." + output_format)
+    return destination
+
+
+def _scan_input_files(directory, pattern):
+    targets = []
+    regular = symlinks = broken = 0
+    for path in sorted(directory.rglob(pattern)):
+        inspected = inspect_source_file(path)
+        if inspected is None:
+            continue
+        is_symlink, target, _error = inspected
+        targets.append(path)
+        if is_symlink:
+            symlinks += 1
+            if target is None:
+                broken += 1
+        else:
+            regular += 1
+    return targets, regular, symlinks, broken
 
 
 def _input_files(directory, pattern):
-    return sorted(path for path in directory.rglob(pattern) if path.is_file())
+    return _scan_input_files(directory, pattern)[0]
+
+
+def _check_decimation_destination(target, destination, output_dir):
+    destination_state(output_dir, destination.relative_to(output_dir))
+    if same_file_identity(destination, target):
+        raise ValueError(
+            f"output destination is the same actual file as source: {destination}"
+        )
 
 
 def _batched(values, size):
@@ -386,9 +444,11 @@ def _scipy_decimate_batch(
     succeeded = failed = 0
     samples = []
     for target in targets:
-        destination = _destination_for(target, src_root, output_dir)
-        temporary = temporary_output_path(destination)
+        destination = _destination_for(target, src_root, output_dir, output_format)
+        temporary = None
         try:
+            _check_decimation_destination(target, destination, output_dir)
+            temporary = temporary_output_path(destination)
             stream = obspy.read(target)
             input_format = getattr(stream[0].stats, "_format", "SAC").upper()
             format_name = (output_format or input_format).upper()
@@ -396,9 +456,6 @@ def _scipy_decimate_batch(
                 raise ValueError("only SAC and MiniSEED inputs are supported")
             if format_name == "SAC" and len(stream) != 1:
                 raise ValueError("SAC output requires a single trace per input file")
-            if output_format is not None:
-                destination = destination.with_suffix("." + output_format)
-                temporary = temporary_output_path(destination)
             for trace in stream:
                 _sac_compatible_decimate_trace(trace, factors)
             options = {"encoding": "FLOAT32"} if format_name == "MSEED" else {}
@@ -406,7 +463,8 @@ def _scipy_decimate_batch(
             commit_output(temporary, destination, overwrite=True)
             succeeded += 1
         except Exception as exc:
-            temporary.unlink(missing_ok=True)
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
             failed += 1
             if len(samples) < max_error_samples:
                 samples.append(
@@ -450,10 +508,21 @@ def _sac_decimate_batch(targets, factors, src_root, output_dir, limit):
     environment = os.environ.copy()
     environment["SAC_DISPLAY_COPYRIGHT"] = "0"
     jobs = []
+    samples = []
+    pre_failed = 0
     commands = ["readerr badfile fatal"]
     for target in targets:
         destination = _destination_for(target, src_root, output_dir)
-        temporary = temporary_output_path(destination)
+        try:
+            _check_decimation_destination(target, destination, output_dir)
+            temporary = temporary_output_path(destination)
+        except Exception as exc:
+            pre_failed += 1
+            if len(samples) < limit:
+                samples.append(
+                    DecimationIssue(target, destination, f"{type(exc).__name__}: {exc}")
+                )
+            continue
         jobs.append((target, destination, temporary))
         commands.append(f"r {target}")
         commands.extend(f"decimate {factor}" for factor in factors)
@@ -477,8 +546,8 @@ def _sac_decimate_batch(targets, factors, src_root, output_dir, limit):
     except Exception as exc:
         process_error = exc
 
-    succeeded = failed = 0
-    samples = []
+    succeeded = 0
+    failed = pre_failed
     for target, destination, temporary in jobs:
         try:
             if process_error is not None:

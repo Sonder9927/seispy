@@ -18,6 +18,30 @@ corrections, use [OBS teleseismic events](obs-teleseismic.md).
 - StationXML responses and a station coordinate CSV; see
   [Cut event windows](cut-events.md) for the CSV fields.
 
+## Combine network directories
+
+If continuous data arrive as one directory per network, their roots can be
+merged before coverage checks, decimation, or cutting. The
+[Consolidate directories](consolidate-directories.md) utility uses only
+relative paths and does not read MiniSEED records:
+
+```python
+from pathlib import Path
+
+from seispy import archive
+
+summary = archive.consolidate_directories(
+    Path("data").glob("*/continuous"),
+    "data/continuous",
+    pattern="*.mseed",
+    max_workers=4,
+)
+```
+
+Each network root contributes its own relative directories below
+`data/continuous`. The merge is independent of the continuous-waveform
+processing steps that consume the result.
+
 ## Processing order
 
 Choose either path with `DECIMATE_FIRST`:

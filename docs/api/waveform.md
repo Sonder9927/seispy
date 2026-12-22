@@ -2,6 +2,11 @@
 
 Convert, organize, merge, and annotate waveform files.
 
+For the recommended low-storage event workflow, process a selected link dataset
+with [decimate_waveforms](decimate.md) and
+[trim_event_waveforms](event.md#trim-existing-event-windows). See
+[Storage-efficient waveform processing](../recipes/storage-efficient-workflow.md).
+
 ## Functions
 
 ### Archive waveform files

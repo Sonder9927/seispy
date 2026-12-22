@@ -3,7 +3,6 @@
 import csv
 import fnmatch
 import math
-import os
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -14,6 +13,11 @@ import numpy as np
 import obspy
 from obspy.io.sac import SACTrace
 
+from seispy._file_operations import (
+    destination_state,
+    same_file_identity,
+    scan_file_tree,
+)
 from seispy.workflow import (
     commit_output,
     resolve_separate_directory_trees,
@@ -31,7 +35,12 @@ class EventTrimIssue:
 
 @dataclass(frozen=True)
 class EventTrimSummary:
-    """File counts; insufficient coverage is a skip, not a failure."""
+    """File counts; insufficient coverage is a skip, not a failure.
+
+    ``regular_input_files`` and ``symlink_input_files`` split the scanned input
+    candidates by logical path type; ``broken_symlinks`` is the unresolved
+    symlink subset. The remaining counts retain the existing trim semantics.
+    """
 
     total: int
     succeeded: int
@@ -41,6 +50,9 @@ class EventTrimSummary:
     issue_samples: tuple[EventTrimIssue, ...]
     output_dir: Path
     errors_csv: Path | None
+    regular_input_files: int
+    symlink_input_files: int
+    broken_symlinks: int
 
     @property
     def has_issues(self) -> bool:
@@ -90,10 +102,11 @@ def _trim_one(task):
     source, destination, output, window, overwrite = task
     temporary = None
     try:
-        if source.is_symlink():
-            raise ValueError("symlinked input files are not supported")
         if not destination.resolve().is_relative_to(output):
             raise ValueError("output path escapes output_dir through a symlink")
+        destination_state(output, destination.relative_to(output))
+        if same_file_identity(destination, source):
+            raise ValueError("output destination is the same actual file as source")
         stream = obspy.read(str(source), format="SAC", headonly=True)
         if len(stream) != 1:
             raise ValueError("expected a single-trace SAC file")
@@ -160,7 +173,11 @@ def trim_event_waveforms(
     last sample, including it. (None, None) copies the original file byte-for-byte
     and does not require o. The default remains (0, 5400).
     Recursively match a basename glob, preserving relative directories and
-    filenames in a separate output tree. Inputs are never modified.
+    filenames in a separate output tree. Inputs are never modified. Ordinary
+    files and file-level symbolic links are read transparently; logical input
+    names and directories still determine matching and output paths. Directory
+    symlinks inside the input tree are not traversed. Every trimmed result is a
+    new ordinary SAC file, never a symbolic link.
 
     Keep original samples whose times fall inside the half-open window.
     An explicit start requires the original first sample to be no later than
@@ -181,6 +198,10 @@ def trim_event_waveforms(
     Print a compact summary and up to five errors. Optional errors_csv records
     all failures (not coverage skips) in source,error columns; it must be
     outside the source tree, not collide with waveform output, and is replaced.
+    File-level symbolic inputs from :func:`seispy.event.select_event_waveforms`
+    or :func:`seispy.archive.consolidate_directories` are read directly; outputs
+    are actual SAC files and can be passed to
+    :func:`seispy.waveform.decimate_waveforms` when that order is appropriate.
     """
     source, output = resolve_separate_directory_trees(src, output_dir)
     if not source.is_dir():
@@ -210,11 +231,14 @@ def trim_event_waveforms(
     report = Path(errors_csv).expanduser().resolve() if errors_csv is not None else None
     if report is not None and (report.is_relative_to(source) or report == output):
         raise ValueError("errors_csv must be outside src and cannot equal output_dir")
-    paths = sorted(
-        Path(parent) / name
-        for parent, _, files in os.walk(source)
-        for name in files
-        if fnmatch.fnmatchcase(name, pattern)
+    scanned, _ = scan_file_tree(
+        source, lambda relative: fnmatch.fnmatchcase(relative.name, pattern)
+    )
+    paths = [item.path for item in scanned]
+    regular_input_files = sum(1 for item in scanned if not item.is_symlink)
+    symlink_input_files = len(scanned) - regular_input_files
+    broken_symlinks = sum(
+        1 for item in scanned if item.is_symlink and item.target is None
     )
     destinations = [output / path.relative_to(source) for path in paths]
     if report in destinations:
@@ -259,6 +283,9 @@ def trim_event_waveforms(
         tuple(issues[:5]),
         output,
         report,
+        regular_input_files,
+        symlink_input_files,
+        broken_symlinks,
     )
     print(
         f"Event trim: {summary.total} files, {summary.succeeded} written, {summary.skipped} skipped, {summary.failed} failed"

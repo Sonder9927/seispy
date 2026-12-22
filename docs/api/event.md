@@ -2,6 +2,20 @@
 
 Prepare event catalogs and cut event windows from continuous waveform data.
 
+`select_event_waveforms` filters an existing single-trace SAC event dataset
+without rewriting samples. It supports ordinary files and file-level symbolic
+links and materializes selected files as direct symlinks (`mode="symlink"`,
+the default) or independent copies (`mode="copy"`). Every selected destination
+is checked against the complete current selection before writing, and existing
+outputs can be reused idempotently. See
+[Select existing event waveforms](../recipes/select-events.md).
+
+`trim_event_waveforms` reads ordinary files and file-level symlinks with the
+same event-relative trimming behavior and always writes independent actual SAC
+files. See the
+[storage-efficient waveform workflow](../recipes/storage-efficient-workflow.md)
+for the recommended combination with consolidation, selection, and decimation.
+
 Both cutters request windows beginning at the event origin floored to an
 integer UTC second, ending at that start plus `time_window`. The precise origin
 is retained in SAC `o`; samples are selected on the original grid without
@@ -18,6 +32,14 @@ External cutting tools are supplied separately; their source and binaries are
 not distributed with SeisPy.
 
 ## Functions
+
+### Select existing event waveforms
+
+::: seispy.event.selection.select_event_waveforms
+
+### Trim existing event windows
+
+::: seispy.event.trimming.trim_event_waveforms
 
 ### Filter event catalogs
 
@@ -37,8 +59,23 @@ not distributed with SeisPy.
 
 ## Result models
 
-The ObsPy cutting workflow returns this immutable summary. Applications normally
-do not instantiate it directly.
+Applications normally do not instantiate these immutable summaries directly.
+
+### Event selection summary
+
+::: seispy.event.selection.EventSelectionSummary
+
+### Event selection issue
+
+::: seispy.event.selection.EventSelectionIssue
+
+### Event trim summary
+
+::: seispy.event.trimming.EventTrimSummary
+
+### Event trim issue
+
+::: seispy.event.trimming.EventTrimIssue
 
 ### Event cutting summary
 

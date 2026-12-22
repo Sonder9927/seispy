@@ -64,22 +64,44 @@ def test_quality_and_distance_skips(tmp_path):
     )
     assert result.skipped_by_reason["quality"] == 1
     assert not result.has_issues
-    assert not list(result.output_dir.iterdir())
+    assert not [item for item in result.output_dir.iterdir() if item.name != "logs"]
     result = select_event_waveforms(source, tmp_path / "other", distance_deg=(50, None))
     assert result.skipped_by_reason["distance"] == 1
 
 
-def test_collisions_and_existing_output(tmp_path):
+def test_conflict_policies_and_idempotent_existing_output(tmp_path):
     first = sac(tmp_path / "first")
     second = sac(tmp_path / "second")
-    result = select_event_waveforms([first, second], tmp_path / "out", overwrite=True)
-    assert result.failed == 2
-    assert not list(result.output_dir.iterdir())
-    assert select_event_waveforms([first], tmp_path / "out").succeeded == 1
-    assert select_event_waveforms([first], tmp_path / "out").failed == 1
-    assert (
-        select_event_waveforms([first], tmp_path / "out", overwrite=True).succeeded == 1
+    output = tmp_path / "out"
+    with pytest.raises(ValueError, match="conflict"):
+        select_event_waveforms([first, second], output)
+    assert not output.exists()
+
+    skipped = select_event_waveforms([first, second], output, on_conflict="skip")
+    destination = output / first.parent.name / first.name
+    assert (skipped.succeeded, skipped.skipped, skipped.failed) == (1, 1, 0)
+    assert skipped.conflicts == 1
+    assert destination.resolve() == first.resolve()
+
+    output2 = tmp_path / "out_overwrite"
+    overwritten = select_event_waveforms(
+        [first, second], output2, on_conflict="overwrite"
     )
+    assert (overwritten.succeeded, overwritten.skipped, overwritten.failed) == (
+        1,
+        1,
+        0,
+    )
+    assert (output2 / first.parent.name / first.name).resolve() == second.resolve()
+
+    selected_out = tmp_path / "out_selected"
+    assert select_event_waveforms([first], selected_out).succeeded == 1
+    assert select_event_waveforms([first], selected_out).unchanged == 1
+    with pytest.raises(ValueError, match="conflict"):
+        select_event_waveforms([second], selected_out)
+    replaced = select_event_waveforms([second], selected_out, on_conflict="overwrite")
+    assert (replaced.succeeded, replaced.conflicts) == (1, 1)
+    assert (selected_out / first.parent.name / first.name).resolve() == second.resolve()
 
 
 @pytest.mark.parametrize(

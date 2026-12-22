@@ -82,6 +82,48 @@ For complete, copyable workflows, start with the
 The documentation covers expected directory layouts, input tables, safety
 notes, output summaries, and the full public API.
 
+## Storage-efficient event waveform workflow
+
+For multi-network event waveform data, organize and filter with file-level
+symbolic links, then let decimation or trimming write independent actual files:
+
+```python
+from pathlib import Path
+
+from seispy import archive, event, waveform
+
+
+def main():
+    archive.consolidate_directories(
+        src_dirs=Path("data").glob("*/events_deconvolved"),
+        output_dir="data/events",
+        pattern="*.sac",
+        mode="symlink",
+    )
+    event.select_event_waveforms(
+        src="data/events",
+        output_dir="data/events_selected",
+        pattern="*.sac",
+        distance_deg=(30, 90),
+        mode="symlink",
+        max_workers=8,
+    )
+    waveform.decimate_waveforms(
+        src_dir="data/events_selected",
+        factors=4,
+        output_dir="data/events_decimated",
+        max_workers=2,
+    )
+
+
+if __name__ == "__main__":
+    main()
+```
+
+See the
+[storage-efficient waveform processing workflow](https://sonder9927.github.io/seispy/recipes/storage-efficient-workflow.html)
+for trimming, both processing orders, data-safety notes, and the full examples.
+
 ## OBS processing example
 
 For ocean-bottom records that have already been resampled and noise-corrected,

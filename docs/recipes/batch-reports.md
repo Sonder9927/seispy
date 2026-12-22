@@ -8,10 +8,12 @@ description: Track progress and diagnose completed, interrupted, and failed runs
 SeisPy's long-running batch functions persist both a machine-readable JSON
 report and a human-readable text log by default:
 
+- `consolidate_directories`
 - `download_waveforms`
 - `mass_download_waveforms`
 - `archive_waveforms`
 - `filter_waveforms`
+- `select_event_waveforms`
 - `convert_mseed_to_sac`
 - `format_sac_headers`
 - `decimate_waveforms`
@@ -106,3 +108,39 @@ starting workers. Input paths are still collected in memory,
 and an individual file can still require substantial decoding/processing
 memory. Recycling is not a hard RSS limit. The 60-second progress logging and
 5-second report checkpoint intervals are unchanged.
+
+## Directory consolidation
+
+`archive.consolidate_directories` uses the same report/log lifecycle and
+layout below its output root:
+
+```text
+<output>/logs/consolidate-directories-<run_id>.log
+<output>/logs/reports/consolidate-directories-<run_id>.json
+```
+
+It uses a bounded thread pool rather than a process pool, so no
+`__main__` guard is required. `max_workers=None` follows the project default
+`min(5, cpu_count or 1)`; `1` runs serially. The report records
+`source_dirs` for multiple roots and leaves `src_path` null unless exactly
+one root was supplied. Destination-level conflict decisions use policy counts
+in `conflicts`; only failures enter `issue_samples` and `error_counts`.
+See [Consolidate directories](consolidate-directories.md) for the complete
+contract.
+
+## Event selection
+
+`event.select_event_waveforms` also uses the shared lifecycle and writes:
+
+```text
+<output>/logs/select-events-<run_id>.log
+<output>/logs/reports/select-events-<run_id>.json
+```
+
+Its bounded threads run the scientific selection and then the symlink/copy file
+materialization; no `__main__` guard is required. Materialization time is recorded
+in `materialization_seconds`, along with `scan_seconds` and
+`selection_seconds`. The report retains the existing selection counters and
+adds input-symlink, selected-file, output-action, conflict, byte, and mode
+fields. `errors_csv` is an independent optional artifact and is not treated as
+a leftover waveform. See [Select event waveforms](select-events.md).

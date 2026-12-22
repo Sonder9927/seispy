@@ -22,6 +22,20 @@ summary = event.trim_event_waveforms(
 )
 ```
 
+## Symlink inputs and the recommended workflow
+
+`trim_event_waveforms` reads ordinary files and file-level symbolic links
+transparently. The visible link name and its event directory control matching
+and the relative output path; the resolved target is only read. Links may point
+outside `src` and may form chains. Directory symlinks inside the input tree are
+not traversed. Broken links are reported as failures, not valid waveforms.
+
+The output is always an independent actual SAC file, never a symbolic link.
+This makes trimming the computational stage after
+[Select event waveforms](select-events.md) in the
+[storage-efficient waveform workflow](storage-efficient-workflow.md). There is
+no `mode` parameter because trimming never produces linked output.
+
 ## Start and end: numeric offsets versus None
 
 `time_window=(start, end)` uses seconds relative to the precise SAC event
@@ -120,7 +134,8 @@ before running `waveform.rotate_event_horizontals` on trimmed output.
 
 The function prints counts and up to five error samples. It returns `total`,
 `succeeded`, `skipped`, `failed`, `skipped_by_reason` (`missing_start`,
-`missing_end`, `empty_window`), `issue_samples`, `output_dir`, `errors_csv`, and `has_issues`.
+`missing_end`, `empty_window`), `issue_samples`, `output_dir`, `errors_csv`,
+`regular_input_files`, `symlink_input_files`, `broken_symlinks`, and `has_issues`.
 Coverage skips do not set `has_issues`. Optional `errors_csv` contains all
 failures in `source,error` columns and replaces an existing report; coverage
 skips are counted in the summary only. It must be outside the source tree and
@@ -128,6 +143,4 @@ must not collide with output waveform files. No other report or log is created.
 
 ## API
 
-::: seispy.event.trimming.trim_event_waveforms
-
-::: seispy.event.trimming.EventTrimSummary
+[See the interface reference →](../api/event.md#trim-existing-event-windows)

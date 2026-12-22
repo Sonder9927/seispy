@@ -80,6 +80,10 @@ belong to the same channel and UTC day.
 
 [See the interface reference →](../api/waveform.md#archive-waveform-files)
 
+To merge several preprocessed directory trees while keeping their relative
+paths, use the generic [Consolidate directories](consolidate-directories.md)
+utility instead; it does not read SAC headers.
+
 Complete UTC days omit the clock token, matching MiniSEED archive naming.
 Partial days include the first-sample time, with fractional seconds when needed.
 Blank location codes appear as `--` in filenames while remaining blank in headers.

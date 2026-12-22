@@ -44,6 +44,7 @@ theme:
 nav:
   - Find an example: index.md
   - Quick start: quickstart.md
+  - Storage-efficient workflow: recipes/storage-efficient-workflow.md
   - Examples:
       - Download:
           - Station metadata: recipes/download-inventory.md
@@ -52,6 +53,7 @@ nav:
           - Regional discovery: recipes/mass-download-waveforms.md
       - Archive and inspect:
           - Organize SAC: recipes/archive-sac.md
+          - Consolidate directories: recipes/consolidate-directories.md
           - Filter traces: recipes/filter-waveforms.md
           - Coverage: recipes/waveform-coverage.md
           - Reports and logs: recipes/batch-reports.md
@@ -78,6 +80,7 @@ nav:
           - OBS teleseismic events: recipes/obs-teleseismic.md
   - API reference:
       - Overview: api/index.md
+      - Archive: api/archive.md
       - Download: api/download.md
       - Inventory: api/inventory.md
       - Waveforms: api/waveform.md

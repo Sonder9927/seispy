@@ -17,6 +17,19 @@ directory is created automatically and preserves relative file paths. Input and
 output trees must not overlap. Save each complete example as a Python script;
 the entry-point guard is required for worker processes on macOS and Windows.
 
+## Symlink inputs and the recommended workflow
+
+`decimate_waveforms` reads ordinary files and file-level symbolic links
+transparently. A chain of links is followed to its actual content; the logical
+input path still determines the relative output path. Links may target files
+outside `src_dir`, while directory symlinks inside the source tree are not
+traversed. Broken or circular file links fail as ordinary input failures.
+
+Every result is a new independent actual waveform file. There is no
+`mode="symlink"` output option: decimation never writes through an input link.
+Use it after [Select event waveforms](select-events.md) as the processing stage
+of the [storage-efficient waveform workflow](storage-efficient-workflow.md).
+
 | Backend | Requirements |
 | --- | --- |
 | `scipy` (default) | No SAC installation required; FIR coefficients are bundled |
@@ -52,6 +65,8 @@ if __name__ == "__main__":
 
 Reports and logs are enabled by default, track every file batch, and flush
 progress periodically. See [Batch reports and logs](batch-reports.md).
+The summary also reports `regular_input_files`, `symlink_input_files`, and
+`broken_symlinks` alongside the existing total/success/failure counters.
 
 The SciPy adapter uses fixed, bundled SAC Community FIR coefficients and applies
 them with delay-compensated polyphase filtering. It needs no SAC installation,

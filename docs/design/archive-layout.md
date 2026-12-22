@@ -32,3 +32,8 @@ of silently reassigned.
 
 Existing archives are not migrated automatically. Validate headers before
 placing externally produced files into this layout.
+
+For low-storage multi-network event workflows, keep the actual files in the
+per-network source trees and use file-level links for the merged and selected
+views described in
+[storage-efficient waveform processing](../recipes/storage-efficient-workflow.md).

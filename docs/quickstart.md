@@ -102,6 +102,7 @@ Source files are preserved. Check the printed failure counts before continuing.
 
 ## Next step
 
+[Storage-efficient multi-network event workflow](recipes/storage-efficient-workflow.md) ·
 [Convert to SAC](recipes/convert-miniseed.md#example) ·
 [Download options](recipes/download-waveforms.md) ·
 [Find another task](index.md#find-an-example)

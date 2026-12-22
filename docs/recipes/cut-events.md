@@ -279,3 +279,33 @@ Reports include `src_path` and `output_path` as resolved absolute directories.
 These fields identify the continuous waveform source and the event-output root,
 respectively, and are retained in running, interrupted, and completed reports.
 The returned summary exposes the same fields as `Path` objects.
+
+## Combine event directories from several networks
+
+When each network has its own preprocessed event tree, merge the trees by
+relative path before analysis. The generic
+[Consolidate directories](consolidate-directories.md) utility keeps event
+directories and filenames unchanged and does not inspect SAC headers or run
+event processing:
+
+```python
+from seispy import archive
+
+summary = archive.consolidate_directories(
+    [
+        "data/net1/events_deconvolved",
+        "data/net2/events_corrected",
+        "data/net3/events",
+    ],
+    "data/events",
+    pattern="*.sac",
+)
+```
+
+The typical order is event waveform extraction, instrument response removal,
+directory consolidation, then waveform analysis or tomography. The
+consolidation step is a filesystem operation rather than an event-waveform
+algorithm; use `mode="copy"` when later processing will edit the merged
+files in place. After consolidation, use
+[Select event waveforms](select-events.md) to filter that dataset by event
+time, distance, depth, or trace quality and to materialize links or copies.
