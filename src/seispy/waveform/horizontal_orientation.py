@@ -22,8 +22,7 @@ from seispy.workflow import resolve_separate_directory_trees
 
 _LOGGER = logging.getLogger(__name__)
 _DEFAULT_MAX_ABS_DIP = 1.0
-_TIME_TOLERANCE_SAMPLES = 1e-5
-_TIME_PRECISION_NS = 1000  # ObsPy SAC timestamps are rounded to microseconds.
+_TIME_TOLERANCE_SAMPLES = 1e-4  # 0.01% of a sampling interval.
 
 
 @dataclass(frozen=True)
@@ -132,7 +131,7 @@ def _direction(index, trace):
 
 
 def _start_tolerance_ns(rate):
-    return max(_TIME_PRECISION_NS, 1e9 * _TIME_TOLERANCE_SAMPLES / rate)
+    return 1e9 * _TIME_TOLERANCE_SAMPLES / rate
 
 
 def _compatible(first, second):
@@ -536,8 +535,9 @@ def correct_horizontal_orientation(
     """Correct two explicit raw SAC channels to geographic N/E via Inventory.
 
     Pair by parent directory, header network/station/location, and sample grid.
-    When the rates and starts match, a difference of one trailing sample is
-    allowed. Only shared samples are rotated, and the input data are preserved.
+    Rates must match and starts may differ by at most 0.01% of a sample
+    interval. The pair may also differ by one trailing sample. Only shared
+    samples are rotated, and the input data are preserved.
     Each trace must match a unique full-coverage metadata epoch. Reject and
     log pairs with an absolute Dip above max_abs_dip (degrees, default 1).
     This is a two-dimensional approximation using only azimuths for the solve.

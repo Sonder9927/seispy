@@ -35,11 +35,12 @@ calibration.
 The function recursively scans files matching the optional basename glob
 `pattern` (default `*.sac`). Both selected channels must match. It uses SAC
 headers to select channels and pair traces within the same parent directory,
-network, station, and location. Each pair must have equal SAC sample rates, with start times within the
-larger of 1 microsecond and 1e-5 samples. Inventory sample rates may differ.
-With matching starts and rates, one extra trailing sample is allowed. The N/E
-outputs use only the shared samples and the omitted tail is recorded at INFO
-level. A difference of two or more samples is reported as unpaired.
+network, station, and location. The two SAC sample rates must match. Start
+times may differ by at most 0.01% of a sampling interval (4 microseconds at
+25 Hz). Inventory sample rates may differ. A pair within the start-time
+tolerance may also differ by one trailing sample. N/E outputs use the shorter
+length, and the omitted sample is logged at INFO level. A difference of two
+or more samples is reported as unpaired.
 Segments must pair uniquely. The rotation rejects overlapping segments within
 one axis and does not crop inputs to shared windows. Both rotated outputs use
 the first output axis's input start time. The vertical component does not

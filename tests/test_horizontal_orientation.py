@@ -169,6 +169,67 @@ def test_trailing_samples(tmp_path, caplog, longer, extra, offset, accepted):
         assert not list(tmp_path.rglob("*.HH[NE].*.sac"))
 
 
+@pytest.mark.parametrize(
+    ("rate", "boundary_ns"),
+    [(1, 100_000), (5, 20_000), (25, 4_000), (100, 1_000), (200, 500)],
+)
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_start_tolerance_at_sample_rate_boundary(rate, boundary_ns, sign):
+    first = obspy.Trace(np.zeros(4), header={"sampling_rate": rate, "starttime": START})
+    second = obspy.Trace(np.zeros(5), header={"sampling_rate": rate})
+    second.stats.starttime = obspy.UTCDateTime(ns=START.ns + sign * boundary_ns)
+    assert rotation._compatible(first, second)
+    assert rotation._compatible(second, first)
+
+    second.stats.starttime = obspy.UTCDateTime(ns=START.ns + sign * (boundary_ns + 1))
+    assert not rotation._compatible(first, second)
+
+
+def test_start_tolerance_rejects_whole_sample_offset_at_high_rate():
+    first = obspy.Trace(
+        np.zeros(4), header={"sampling_rate": 1_000_000, "starttime": START}
+    )
+    second = first.copy()
+    second.stats.starttime = obspy.UTCDateTime(ns=START.ns + 1_000)
+    assert not rotation._compatible(first, second)
+
+
+@pytest.mark.parametrize("offset_us", [-5, -4, 4, 5])
+def test_preflight_and_rotation_share_start_and_tail_tolerance(tmp_path, offset_us):
+    paths, north, east = pair(tmp_path, offset=offset_us * 1e-6)
+    for i, path in enumerate(paths):
+        trace = obspy.read(str(path))[0]
+        trace.stats.sampling_rate = 25
+        if i == 1:
+            trace.data = np.append(trace.data, trace.data[-1])
+        trace.write(str(path), format="SAC")
+
+    preflight = correct_horizontal_orientation(
+        tmp_path, inventory(), components=("HH1", "HH2"), preflight=True
+    )
+    actual = correct_horizontal_orientation(
+        tmp_path, inventory(), components=("HH1", "HH2")
+    )
+
+    accepted = abs(offset_us) <= 4
+    assert preflight.ready_pairs == actual.rotated_pairs == int(accepted)
+    assert (
+        preflight.preflight_tail_adjustment_pairs
+        == actual.tail_adjusted_pairs
+        == int(accepted)
+    )
+    assert preflight.unpaired_files == actual.unpaired_files == (0 if accepted else 2)
+
+    if accepted:
+        for code, expected in zip(("HHN", "HHE"), (north, east), strict=True):
+            path = next(tmp_path.rglob(f"*.{code}.*.sac"))
+            trace = obspy.read(str(path))[0]
+            assert trace.stats.starttime == START
+            np.testing.assert_allclose(trace.data, expected, atol=2e-7)
+    else:
+        assert not list(tmp_path.rglob("*.HH[NE].*.sac"))
+
+
 def test_preflight_only_reads_headers_and_writes_nothing(tmp_path):
     source = tmp_path / "source"
     paths, _, _ = pair(source)
