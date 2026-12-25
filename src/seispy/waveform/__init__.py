@@ -6,12 +6,18 @@ _EXPORTS = {
     "rename_channels": ("seispy.waveform.channel_rename", "rename_channels"),
     "ChannelRenameSummary": ("seispy.waveform.channel_rename", "ChannelRenameSummary"),
     "ChannelRenameIssue": ("seispy.waveform.channel_rename", "ChannelRenameIssue"),
-    "rotate_event_horizontals": (
-        "seispy.waveform.event_rotation",
-        "rotate_event_horizontals",
+    "correct_horizontal_orientation": (
+        "seispy.waveform.horizontal_orientation",
+        "correct_horizontal_orientation",
     ),
-    "EventRotationSummary": ("seispy.waveform.event_rotation", "EventRotationSummary"),
-    "EventRotationIssue": ("seispy.waveform.event_rotation", "EventRotationIssue"),
+    "HorizontalOrientationSummary": (
+        "seispy.waveform.horizontal_orientation",
+        "HorizontalOrientationSummary",
+    ),
+    "HorizontalOrientationIssue": (
+        "seispy.waveform.horizontal_orientation",
+        "HorizontalOrientationIssue",
+    ),
     "correct_clock_drift": ("seispy.waveform.clock", "correct_clock_drift"),
     "correct_orientation": ("seispy.waveform.orientation", "correct_orientation"),
     "CorrectionSummary": ("seispy.waveform._correction", "CorrectionSummary"),

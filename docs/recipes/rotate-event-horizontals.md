@@ -1,75 +1,103 @@
 ---
-title: Rotate event horizontals in place
+title: Correct horizontal orientation
 ---
 
-# Rotate event horizontals in place
+# Correct horizontal orientation
 
-`waveform.rotate_event_horizontals` replaces numbered horizontal SAC pairs
-with geographic N/E files **inside the source directory**, then deletes the
-original 1/2 files. Vertical and already geographic components are untouched.
+Use `waveform.correct_horizontal_orientation` to correct two SAC channels in
+event, continuous, or other waveform directories. Specify the raw channel
+codes recorded in the waveform and in the StationXML.
 
 ```python
-from seispy import waveform
+from seispy.waveform import correct_horizontal_orientation
 
-summary = waveform.rotate_event_horizontals(
-    src="data/events_30-120deg",
-    inventory="data/geonet_nz/metadata/geonet_nz_100hz_selected.xml",
-    pattern="NZ.*.HH[12].*.sac",
-    max_workers=5,
-    errors_csv=None,  # Optionally use a path outside src.
+summary = correct_horizontal_orientation(
+    "data/waveforms",
+    "stations.xml",
+    components=("HH1", "HH2"),
+    output_dir="data/oriented",
 )
 ```
 
-Both axes must match the basename glob. The function scans recursively,
-reads SAC headers first, and groups by parent event directory and header
-network/station/location/channel prefix. The default pattern is
-`*.HH[12].*.sac`; other prefixes work with an explicit pattern. Filenames
-must contain exactly one dot-delimited channel token matching the header.
-That token is replaced with N in the component-1 filename and E in the
-component-2 filename. Event names and segment suffixes are preserved.
+For nominal north/east sensor axes, pass `components=("HHN", "HHE")`. The
+rotation uses the actual azimuths from the inventory and writes geographic
+N/E. The two input axes can be nonorthogonal. Each needs a unique metadata
+epoch spanning the trace. The default `max_abs_dip=1.0` accepts a Dip within
+1 degree of horizontal, including the boundary. You can explicitly pass
+`max_abs_dip=5.0`. A pair that exceeds the limit is rejected and logged at
+warning level with the input paths, dip values, and threshold.
 
-Only pairs with equal sample rates and sample counts are accepted. Start
-times may differ by at most the larger of 1 microsecond and 1e-5 samples.
-The 1-microsecond floor accommodates SAC timestamp rounding at higher sample
-rates (such as 25 Hz). Both outputs use component 1's start time. Segments
-must pair uniquely without overlapping other segments of the same component. No trimming, interpolation, gap filling, segment
-merging, or resampling takes place. Incompatible or unmatched files remain
-unchanged and are reported separately from failed pairs.
+The solve remains a two-dimensional approximation using azimuths. Dip is
+used for validation and increasing the threshold does not correct vertical
+leakage. Apply the rotation to waveforms with consistent physical units and
+calibration.
 
-The Inventory is read once and indexed by exact NSLC. Each channel's
-metadata epoch must cover its entire trace. Azimuths define a two-axis
-horizontal basis, solved for geographic north/east. Dips must be within
-1 degree of horizontal; missing directions, ambiguous epochs, and singular
-or ill-conditioned axes fail. Inventory and waveform sample rates may differ,
-as with already decimated, response-corrected events. Use this horizontal
-rotation on components with consistent physical units and calibration.
+The function recursively scans files matching the optional basename glob
+`pattern` (default `*.sac`). Both selected channels must match. It uses SAC
+headers to select channels and pair traces within the same parent directory,
+network, station, and location. Each pair must have equal SAC sample rates, with start times within the
+larger of 1 microsecond and 1e-5 samples. Inventory sample rates may differ.
+With matching starts and rates, one extra trailing sample is allowed. The N/E
+outputs use only the shared samples and the omitted tail is recorded at INFO
+level. A difference of two or more samples is reported as unpaired.
+Segments must pair uniquely. The rotation rejects overlapping segments within
+one axis and does not crop inputs to shared windows. Both rotated outputs use
+the first output axis's input start time. The vertical component does not
+participate.
 
-Output headers update channel/kcmpnm, cmpaz (N=0, E=90), cmpinc (90), and
-kuser1 (`SPORI`). Other SAC event/station metadata are retained. HHZ is
-neither required nor read or rewritten.
+Outputs use the shared input prefix. Supply `output_prefix` when the raw
+channel prefixes differ. A unique dot-delimited input channel token in the
+basename is replaced by the output code. Otherwise the output code is
+appended to the stem. If an output code matches its input code, the function
+keeps that basename.
 
-## Replacement and errors
+## Preview pair eligibility
 
-An existing N/E file in the same event/NSL/prefix group is a conflict. Outputs
-are never overwritten. Both outputs are staged, read back to verify samples,
-identity and timing, committed, and synced to disk before either source is
-removed. Ordinary output failures roll back newly committed outputs and
-retain the originals. Once deletion begins, completed outputs are retained
-even if deletion fails. A crash or deletion failure may leave old and new
-components together: inspect reported paths before retrying; the function
-will not overwrite the completed outputs to repair this automatically.
-Do not run multiple writers against the same source tree concurrently.
+Set `preflight=True` to check pairing and Inventory coverage, dip limits, and
+whether the azimuths define a usable horizontal basis. The preflight reads
+only SAC headers and Inventory and writes no files. It does not check sample
+values or destination conflicts.
 
-The function prints a compact summary and up to five error samples. Optional
-`errors_csv` writes all failures with `source,error` columns; an existing CSV
-is replaced. No other log or manifest is created. The returned summary exposes
-`total_pairs`, `rotated_pairs`, `failed_pairs`, `unpaired_files`, `invalid_files`,
-`deletion_failed_pairs`, `issue_samples`, `errors_csv`, and `has_issues`.
-Deletion failures are included in failed pairs. Unmatched and unreadable files
-are separate counts, not invented pairs.
+The summary's `ready_pairs` counts pairs that passed preflight, and
+`preflight_tail_adjustment_pairs` counts eligible pairs that would omit one
+trailing sample. During an actual rotation, `tail_adjusted_pairs` counts only
+pairs successfully written with one trailing sample omitted.
+
+## Output and original files
+
+- With an independent `output_dir`, outputs mirror the relative source
+  directories and the raw input files keep their original paths.
+- With `output_dir=None`, the function writes beside the sources. When an
+  output would use an original input's path, the original is preserved as
+  `<filename>.orig`.
+- Existing unrelated output files and existing backups for a same-name
+  replacement are reported as conflicts.
+- The function updates the output channel, `kcmpnm`, `cmpaz`, and `cmpinc`.
+  It uses `kuser1=SPORI` to recognize already corrected SAC files.
+- A paired, equal-length input already named for its N/E output channels
+  needs no correction when Inventory gives exact azimuths of 0° and 90°
+  and both dips are 0°. In place, both originals are left untouched.
+  With a separate output directory, both files are copied byte for byte.
+  The summary counts these pairs in `no_correction_pairs`, including in
+  preflight, and excludes them from `rotated_pairs`. Pairs that need a
+  channel rename or trailing-sample adjustment still use the rotation path.
+
+Both output files are staged and verified before publication. If an ordinary
+publication error occurs, the function removes outputs published by that attempt
+and tries to restore the original paths. An interrupted same-name replacement
+may leave original backups beside missing or incomplete outputs. Run one writer
+per source or destination tree and inspect the reported paths before retrying.
+The returned summary and console show up to five diagnostic samples.
+Pairing issues distinguish a missing axis, sampling-rate or sample-count
+mismatches, start-time offsets beyond tolerance, ambiguous candidates, and
+overlaps within one axis. For incompatible grids, the diagnostics list candidates
+that overlap in time, or the closest start if there is no overlap. Each
+comparison shows both paths, rates, sample counts, and the signed start-time
+offset (candidate minus source). For equal rates it also shows the residual
+after removing the nearest whole-sample offset.
 
 ## API
 
-::: seispy.waveform.event_rotation.rotate_event_horizontals
+::: seispy.waveform.horizontal_orientation.correct_horizontal_orientation
 
-::: seispy.waveform.event_rotation.EventRotationSummary
+::: seispy.waveform.horizontal_orientation.HorizontalOrientationSummary

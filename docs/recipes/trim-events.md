@@ -128,7 +128,23 @@ beginnings such as URZ event 20191203222312. `(0, 5400)` skips that missing
 beginning; `(None, 5400)` can retain its later start if it covers the fixed end,
 but does not align different component starts. Component completeness is not
 required: a station can have only some components written. Inspect the summary
-before running `waveform.rotate_event_horizontals` on trimmed output.
+before correcting the horizontal pair. Pass the trim output directory and the
+StationXML for the original channel codes to `correct_horizontal_orientation`.
+
+```python
+from seispy.waveform import correct_horizontal_orientation
+
+orientation_summary = correct_horizontal_orientation(
+    source_dir="data/events_90min",
+    inventory="data/geonet_nz/metadata/geonet_nz_100hz_selected.xml",
+    components=("HH1", "HH2"),
+)
+```
+
+This writes geographic `HHN/HHE` alongside the trimmed `HH1/HH2` files and
+keeps the numbered originals. See [Correct horizontal
+orientation](rotate-event-horizontals.md) for separate output and other channel
+pairs.
 
 ## Reporting
 
